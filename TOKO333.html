@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="id" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Premium Bookstore | Conversion Engine</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['"Plus Jakarta Sans"', 'sans-serif'] },
+                    colors: {
+                        wa: '#25D366',
+                        shopee: '#EE4D2D',
+                        tokopedia: '#00AA5B',
+                        brand: '#0F172A'
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body { 
+            -webkit-font-smoothing: antialiased; 
+            user-select: none; /* Anti-copy profesional */
+        }
+        
+        input, textarea { user-select: text; } /* Izinkan input tetap bisa diketik */
+
+        .glass-header {
+            background: rgba(255, 255, 255, 0.75);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+        }
+
+        /* Animations */
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes pulse-soft { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
+
+        .animate-fade-in { animation: fadeIn 0.5s ease-out forwards; }
+        .animate-slide-up { animation: slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .pulse-wa { animation: pulse-soft 2s infinite ease-in-out; }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        .hide-scroll { -ms-overflow-style: none; scrollbar-width: none; }
+        .hide-scroll::-webkit-scrollbar { display: none; }
+
+        img { pointer-events: none; } /* Mencegah gambar di-drag/save mudah */
+    </style>
+</head>
+<body class="bg-[#F8FAFC] text-slate-900 min-h-screen flex flex-col">
+    <div id="app" class="flex-grow flex flex-col"></div>
+
+    <script>
+        // ============================================================================
+        // PROFESSIONAL APP ARCHITECTURE
+        // ============================================================================
+        const app = {
+            state: {
+                view: 'store',
+                adminTab: 'products',
+                isAdmin: false,
+                search: '',
+                activeCategory: 'semua',
+                sortBy: 'terbaru',
+                books: [],
+                categories: [],
+                banners: [],
+                settings: {}
+            },
+
+            init() {
+                this.loadData();
+                this.setupEvents();
+                this.render();
+                this.applyAntiInspect();
+            },
+
+            loadData() {
+                const data = JSON.parse(localStorage.getItem('tokoBukuProDB'));
+                if (data) {
+                    this.state = { ...this.state, ...data };
+                } else {
+                    // Seed Data Profesional Awal
+                    this.state.categories = [
+                        { id: 'semua', name: 'Semua Koleksi' },
+                        { id: 'bisnis', name: 'Bisnis & Strategi' },
+                        { id: 'self-dev', name: 'Pengembangan Diri' },
+                        { id: 'fiksi', name: 'Fiksi Pilihan' }
+                    ];
+                    this.state.books = [
+                        { id: 1, title: 'Atomic Habits', author: 'James Clear', price: 108000, category: 'self-dev', cover: 'https://images.unsplash.com/photo-1589829085413-56de8ae18c73?w=500&q=80', desc: 'Sistem yang terbukti untuk membangun kebiasaan baik.', badge: 'BEST SELLER' },
+                        { id: 2, title: 'Psychology of Money', author: 'Morgan Housel', price: 95000, category: 'bisnis', cover: 'https://images.unsplash.com/photo-1554774853-719586f82d77?w=500&q=80', desc: 'Memahami hubungan manusia dengan uang secara mendalam.', badge: 'POPULER' }
+                    ];
+                    this.state.banners = [
+                        { id: 1, title: 'Koleksi Eksklusif 2024', subtitle: 'Kurasi buku terbaik untuk pertumbuhan diri Anda.', image: 'https://images.unsplash.com/photo-1524995997946-a1c2e315a42f?w=1200&q=80' }
+                    ];
+                    this.state.settings = {
+                        name: 'Gusti Bookstore',
+                        logoUrl: '', // Kosong = pakai icon
+                        wa: '6281234567890',
+                        email: 'admin@gustibooks.com',
+                        address: 'Jl. Senopati No. 12, Jakarta Selatan',
+                        shopee: '',
+                        tokped: ''
+                    };
+                    this.saveData();
+                }
+            },
+
+            saveData() {
+                const { isAdmin, view, adminTab, search, ...persistentData } = this.state;
+                localStorage.setItem('tokoBukuProDB', JSON.stringify(persistentData));
+            },
+
+            setupEvents() {
+                document.addEventListener('click', (e) => {
+                    const el = e.target.closest('[data-action]');
+                    if (!el) return;
+                    const { action, id } = el.dataset;
+
+                    if (action === 'go-admin') this.handleLogin();
+                    if (action === 'go-store') { this.state.view = 'store'; this.render(); }
+                    if (action === 'logout') { this.state.isAdmin = false; this.state.view = 'store'; this.render(); }
+                    if (action === 'close-modal') document.getElementById('modal').remove();
+                    if (action === 'quick-view') this.showQuickView(id);
+                    if (action === 'filter-cat') { this.state.activeCategory = id; this.render(); }
+                    if (action === 'buy-wa') this.buyWhatsApp(id);
+                    if (action === 'admin-tab') { this.state.adminTab = id; this.render(); }
+                    if (action === 'delete-book') { if(confirm('Hapus buku ini?')) { this.state.books = this.state.books.filter(b => b.id != id); this.saveData(); this.render(); } }
+                    if (action === 'edit-book') this.fillBookForm(id);
+                });
+
+                document.addEventListener('input', (e) => {
+                    if (e.target.id === 'searchInput') {
+                        this.state.search = e.target.value.toLowerCase();
+                        this.renderGrid();
+                    }
+                    if (e.target.id === 'sortSelect') {
+                        this.state.sortBy = e.target.value;
+                        this.renderGrid();
+                    }
+                });
+
+                document.addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    if (e.target.id === 'bookForm') this.saveBook();
+                    if (e.target.id === 'catForm') this.saveCategory();
+                    if (e.target.id === 'bannerForm') this.saveBanner();
+                    if (e.target.id === 'settingsForm') this.saveSettings();
+                });
+            },
+
+            handleLogin() {
+                if (this.state.isAdmin) { this.state.view = 'admin'; this.render(); return; }
+                const pass = prompt('🔑 Dashboard Keamanan - Masukkan Password:');
+                if (pass === atob('YWRtaW4xMjM=')) { // admin123
+                    this.state.isAdmin = true;
+                    this.state.view = 'admin';
+                    this.render();
+                } else if (pass !== null) alert('Akses Ditolak!');
+            },
+
+            formatPrice(n) { return new Intl.NumberFormat('id-ID').format(n); },
+
+            // --- UI COMPONENTS ---
+            renderLogo() {
+                if (this.state.settings.logoUrl) {
+                    return `<img src="${this.state.settings.logoUrl}" class="h-10 w-auto object-contain" alt="Logo">`;
+                }
+                return `
+                    <div class="flex items-center gap-2">
+                        <div class="bg-brand text-white p-2 rounded-xl shadow-lg shadow-slate-900/20"><i class="ph-fill ph-books-bold text-xl"></i></div>
+                        <span class="font-bold text-lg tracking-tight">${this.state.settings.name}</span>
+                    </div>
+                `;
+            },
+
+            render() {
+                const root = document.getElementById('app');
+                root.innerHTML = this.state.view === 'store' ? this.renderStore() : this.renderAdmin();
+            },
+
+            renderGrid() {
+                const container = document.getElementById('product-grid-container');
+                if (container) container.innerHTML = this.renderProductList();
+            },
+
+            renderStore() {
+                const banner = this.state.banners[0];
+                return `
+                    <header class="sticky top-0 z-50 glass-header px-4 py-4">
+                        <div class="max-w-7xl mx-auto flex items-center justify-between gap-6">
+                            <div class="cursor-pointer hover:opacity-80 transition-opacity" data-action="go-store">
+                                ${this.renderLogo()}
+                            </div>
+                            
+                            <div class="hidden md:block flex-1 max-w-lg relative">
+                                <i class="ph ph-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                                <input type="text" id="searchInput" placeholder="Cari judul buku atau penulis..." class="w-full bg-slate-100/50 border border-slate-200/60 rounded-2xl py-2.5 pl-11 pr-4 focus:outline-none focus:ring-4 focus:ring-slate-900/5 focus:bg-white transition-all text-sm font-medium">
+                            </div>
+
+                            <div class="flex items-center gap-3">
+                                <button data-action="go-admin" class="w-10 h-10 flex items-center justify-center hover:bg-slate-100 rounded-full transition-colors">
+                                    <i class="ph ph-user-circle text-2xl text-slate-600"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </header>
+
+                    <main class="max-w-7xl mx-auto w-full px-4 py-8">
+                        ${banner ? `
+                        <section class="relative h-[250px] md:h-[400px] rounded-[2.5rem] overflow-hidden mb-12 shadow-2xl shadow-slate-200 animate-fade-in">
+                            <img src="${banner.image}" class="w-full h-full object-cover">
+                            <div class="absolute inset-0 bg-gradient-to-t md:bg-gradient-to-r from-brand/90 via-brand/40 to-transparent flex items-center">
+                                <div class="p-8 md:p-16 text-white max-w-xl">
+                                    <h2 class="text-3xl md:text-5xl font-extrabold mb-4 leading-tight">${banner.title}</h2>
+                                    <p class="text-slate-200 text-lg opacity-90">${banner.subtitle}</p>
+                                </div>
+                            </div>
+                        </section>` : ''}
+
+                        <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10">
+                            <div class="flex gap-2 overflow-x-auto hide-scroll -mx-4 px-4 md:mx-0 md:px-0">
+                                ${this.state.categories.map(c => `
+                                    <button data-action="filter-cat" data-id="${c.id}" 
+                                        class="whitespace-nowrap px-6 py-2.5 rounded-2xl font-bold text-sm transition-all border 
+                                        ${this.state.activeCategory === c.id 
+                                            ? 'bg-brand text-white border-brand shadow-xl shadow-brand/20 scale-105' 
+                                            : 'bg-white text-slate-500 border-slate-200 hover:border-slate-400'}">
+                                        ${c.name}
+                                    </button>
+                                `).join('')}
+                            </div>
+                            
+                            <div class="flex items-center gap-3 bg-white px-4 py-2 rounded-2xl border border-slate-100 shadow-sm self-end">
+                                <i class="ph ph-sliders-horizontal text-slate-400"></i>
+                                <select id="sortSelect" class="bg-transparent font-bold text-xs text-slate-700 focus:outline-none uppercase tracking-wider cursor-pointer">
+                                    <option value="terbaru">Terbaru</option>
+                                    <option value="termurah">Harga Terendah</option>
+                                    <option value="termahal">Harga Tertinggi</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div id="product-grid-container" class="animate-fade-in">
+                            ${this.renderProductList()}
+                        </div>
+                    </main>
+
+                    <footer class="bg-white border-t border-slate-100 py-12 mt-20">
+                        <div class="max-w-7xl mx-auto px-4 text-center">
+                            <div class="mb-6 flex justify-center">${this.renderLogo()}</div>
+                            <p class="text-slate-400 text-sm max-w-md mx-auto mb-8">${this.state.settings.address}</p>
+                            <div class="flex justify-center gap-4 text-slate-400">
+                                <i class="ph ph-instagram-logo text-2xl hover:text-brand cursor-pointer"></i>
+                                <i class="ph ph-facebook-logo text-2xl hover:text-brand cursor-pointer"></i>
+                                <i class="ph ph-twitter-logo text-2xl hover:text-brand cursor-pointer"></i>
+                            </div>
+                        </div>
+                    </footer>
+                `;
+            },
+
+            renderProductList() {
+                let books = [...this.state.books];
+                if(this.state.search) books = books.filter(b => b.title.toLowerCase().includes(this.state.search) || b.author.toLowerCase().includes(this.state.search));
+                if(this.state.activeCategory !== 'semua') books = books.filter(b => b.category === this.state.activeCategory);
+                
+                if(this.state.sortBy === 'termurah') books.sort((a,b)=>a.price-b.price);
+                if(this.state.sortBy === 'termahal') books.sort((a,b)=>b.price-a.price);
+                if(this.state.sortBy === 'terbaru') books.sort((a,b)=>b.id-a.id);
+
+                if (books.length === 0) return `
+                    <div class="py-20 text-center flex flex-col items-center">
+                        <div class="w-24 h-24 bg-slate-50 rounded-full flex items-center justify-center mb-6"><i class="ph ph-magnifying-glass text-5xl text-slate-300"></i></div>
+                        <h3 class="text-xl font-bold mb-2">Pencarian Tidak Ditemukan</h3>
+                        <p class="text-slate-500 mb-8">Coba kata kunci lain atau reset filter kategori.</p>
+                        <button data-action="filter-cat" data-id="semua" class="bg-brand text-white font-bold py-3 px-8 rounded-2xl shadow-lg">Lihat Semua Koleksi</button>
+                    </div>
+                `;
+
+                return `
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-6 md:gap-8">
+                        ${books.map((b, i) => `
+                            <div class="group relative flex flex-col animate-slide-up" style="animation-delay: ${i*0.05}s">
+                                <div class="relative aspect-[3/4] rounded-[2rem] overflow-hidden bg-slate-100 mb-5 shadow-sm group-hover:shadow-2xl group-hover:-translate-y-2 transition-all duration-500 cursor-pointer" data-action="quick-view" data-id="${b.id}">
+                                    <img src="${b.cover}" class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700">
+                                    ${b.badge ? `<div class="absolute top-4 left-4 bg-white/90 backdrop-blur text-brand text-[10px] font-black px-3 py-1.5 rounded-full shadow-sm tracking-widest uppercase">${b.badge}</div>` : ''}
+                                    <div class="absolute inset-0 bg-brand/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                        <div class="bg-white text-brand px-6 py-2.5 rounded-2xl font-black text-xs shadow-xl scale-90 group-hover:scale-100 transition-all uppercase tracking-tighter">Preview</div>
+                                    </div>
+                                </div>
+                                <div class="px-2 flex-grow flex flex-col">
+                                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">${b.author}</span>
+                                    <h4 class="font-extrabold text-slate-900 leading-tight mb-3 line-clamp-2 text-lg hover:text-blue-600 transition-colors cursor-pointer" data-action="quick-view" data-id="${b.id}">${b.title}</h4>
+                                    <div class="mt-auto">
+                                        <div class="text-xl font-black text-brand mb-4 tracking-tighter">Rp${this.formatPrice(b.price)}</div>
+                                        <button data-action="buy-wa" data-id="${b.id}" class="w-full bg-brand text-white font-black py-3.5 rounded-2xl text-xs uppercase tracking-widest hover:bg-slate-800 active:scale-95 transition-all shadow-lg shadow-slate-200">Beli Sekarang</button>
+                                    </div>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            },
+
+            showQuickView(id) {
+                const b = this.state.books.find(x => x.id == id);
+                if(!b) return;
+                const modal = `
+                    <div id="modal" class="fixed inset-0 z-[100] flex items-center justify-center p-4 animate-fade-in">
+                        <div class="absolute inset-0 bg-brand/40 backdrop-blur-md" data-action="close-modal"></div>
+                        <div class="relative bg-white w-full max-w-5xl rounded-[3rem] shadow-2xl overflow-hidden flex flex-col md:flex-row animate-slide-up max-h-[95vh]">
+                            <button data-action="close-modal" class="absolute top-6 right-6 z-10 w-12 h-12 bg-slate-50 hover:bg-white rounded-full flex items-center justify-center shadow-lg transition-all"><i class="ph ph-x text-xl"></i></button>
+                            <div class="w-full md:w-1/2 bg-slate-100 relative"><img src="${b.cover}" class="w-full h-full object-cover min-h-[300px]"></div>
+                            <div class="w-full md:w-1/2 p-8 md:p-12 overflow-y-auto">
+                                <span class="bg-slate-100 text-slate-500 text-[10px] font-black px-4 py-1.5 rounded-full uppercase tracking-widest mb-6 inline-block">${b.category}</span>
+                                <h2 class="text-3xl md:text-5xl font-black text-brand leading-none mb-4">${b.title}</h2>
+                                <p class="text-lg text-slate-500 mb-8 font-medium">Oleh <span class="text-brand font-bold">${b.author}</span></p>
+                                <div class="prose prose-slate mb-10 text-slate-600 leading-relaxed">${b.desc || 'Tidak ada deskripsi untuk buku ini.'}</div>
+                                <div class="flex flex-col gap-4">
+                                    <div class="flex items-baseline gap-2 mb-2"><span class="text-sm font-bold text-slate-400">Harga:</span><span class="text-4xl font-black text-brand tracking-tighter">Rp${this.formatPrice(b.price)}</span></div>
+                                    <button data-action="buy-wa" data-id="${b.id}" class="pulse-wa w-full bg-wa text-white font-black py-5 rounded-[1.5rem] shadow-2xl shadow-wa/30 flex items-center justify-center gap-3 text-lg hover:brightness-105 transition-all">
+                                        <i class="ph-fill ph-whatsapp-logo text-3xl"></i> Beli via WhatsApp
+                                    </button>
+                                    <div class="flex gap-4">
+                                        ${this.state.settings.shopee ? `<a href="${this.state.settings.shopee}" target="_blank" class="flex-1 bg-orange-50 text-shopee font-bold py-4 rounded-2xl flex items-center justify-center gap-2 text-sm border border-orange-100 hover:bg-orange-100 transition-colors">Shopee</a>` : ''}
+                                        ${this.state.settings.tokped ? `<a href="${this.state.settings.tokped}" target="_blank" class="flex-1 bg-green-50 text-tokopedia font-bold py-4 rounded-2xl flex items-center justify-center gap-2 text-sm border border-green-100 hover:bg-green-100 transition-colors">Tokopedia</a>` : ''}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                document.body.insertAdjacentHTML('beforeend', modal);
+            },
+
+            buyWhatsApp(id) {
+                const b = this.state.books.find(x => x.id == id);
+                const msg = encodeURIComponent(`Halo, saya ingin membeli buku *${b.title}* seharga *Rp${this.formatPrice(b.price)}*.\n\nApakah stok tersedia?`);
+                window.open(`https://wa.me/${this.state.settings.wa}?text=${msg}`, '_blank');
+            },
+
+            // --- ADMIN AREA ---
+            renderAdmin() {
+                const tabs = [
+                    { id: 'products', name: 'Katalog Produk', icon: 'ph-books' },
+                    { id: 'categories', name: 'Kategori', icon: 'ph-tag' },
+                    { id: 'settings', name: 'Toko & Logo', icon: 'ph-gear' }
+                ];
+
+                return `
+                    <div class="min-h-screen bg-slate-50 flex flex-col md:flex-row">
+                        <aside class="w-full md:w-80 bg-brand text-white p-8 shrink-0">
+                            <div class="flex items-center gap-3 mb-12">
+                                <div class="w-10 h-10 bg-white/10 rounded-xl flex items-center justify-center"><i class="ph-fill ph-shield-check text-xl"></i></div>
+                                <span class="font-black text-lg tracking-widest uppercase">Admin Panel</span>
+                            </div>
+                            <nav class="space-y-3">
+                                ${tabs.map(t => `
+                                    <button data-action="admin-tab" data-id="${t.id}" class="w-full flex items-center gap-4 px-6 py-4 rounded-2xl font-bold transition-all ${this.state.adminTab === t.id ? 'bg-white text-brand shadow-xl' : 'text-slate-400 hover:text-white hover:bg-white/5'}">
+                                        <i class="ph ${t.icon} text-2xl"></i> ${t.name}
+                                    </button>
+                                `).join('')}
+                            </nav>
+                            <div class="mt-20 pt-8 border-t border-white/10">
+                                <button data-action="go-store" class="w-full flex items-center gap-4 px-6 py-4 text-slate-400 hover:text-white font-bold"><i class="ph ph-arrow-left"></i> Lihat Toko</button>
+                                <button data-action="logout" class="w-full flex items-center gap-4 px-6 py-4 text-red-400 hover:text-red-300 font-bold"><i class="ph ph-power"></i> Keluar</button>
+                            </div>
+                        </aside>
+
+                        <main class="flex-grow p-6 md:p-12 overflow-y-auto">
+                            ${this.state.adminTab === 'products' ? this.renderAdminProducts() : ''}
+                            ${this.state.adminTab === 'categories' ? this.renderAdminCategories() : ''}
+                            ${this.state.adminTab === 'settings' ? this.renderAdminSettings() : ''}
+                        </main>
+                    </div>
+                `;
+            },
+
+            renderAdminProducts() {
+                return `
+                    <div class="animate-fade-in max-w-5xl">
+                        <div class="flex items-center justify-between mb-10">
+                            <h2 class="text-3xl font-black text-brand">Katalog Produk</h2>
+                            <button onclick="document.getElementById('bookForm').reset(); document.getElementById('bookId').value='';" class="text-sm font-bold text-blue-600 hover:underline">Tambah Baru +</button>
+                        </div>
+
+                        <div class="bg-white rounded-[2.5rem] shadow-xl shadow-slate-200 border border-slate-100 p-8 mb-12">
+                            <form id="bookForm" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <input type="hidden" id="bookId">
+                                <div class="md:col-span-2">
+                                    <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Judul Buku</label>
+                                    <input type="text" id="bTitle" required class="w-full px-5 py-3.5 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-brand">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Penulis</label>
+                                    <input type="text" id="bAuthor" required class="w-full px-5 py-3.5 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-brand">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Harga (Rp)</label>
+                                    <input type="number" id="bPrice" required class="w-full px-5 py-3.5 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-brand">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Kategori</label>
+                                    <select id="bCat" required class="w-full px-5 py-3.5 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-brand">
+                                        ${this.state.categories.filter(c=>c.id!=='semua').map(c => `<option value="${c.id}">${c.name}</option>`).join('')}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Badge</label>
+                                    <input type="text" id="bBadge" placeholder="BEST SELLER" class="w-full px-5 py-3.5 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-brand">
+                                </div>
+                                <div class="md:col-span-2">
+                                    <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">URL Cover Image</label>
+                                    <input type="url" id="bCover" required class="w-full px-5 py-3.5 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-brand">
+                                </div>
+                                <div class="md:col-span-2">
+                                    <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Deskripsi Singkat</label>
+                                    <textarea id="bDesc" rows="3" class="w-full px-5 py-3.5 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-brand"></textarea>
+                                </div>
+                                <div class="md:col-span-2 pt-4">
+                                    <button type="submit" class="bg-brand text-white font-black py-4 px-10 rounded-2xl shadow-xl shadow-slate-200">Simpan Produk</button>
+                                </div>
+                            </form>
+                        </div>
+
+                        <div class="grid gap-4">
+                            ${this.state.books.map(b => `
+                                <div class="bg-white p-4 rounded-3xl flex items-center gap-6 shadow-sm border border-slate-100 group">
+                                    <img src="${b.cover}" class="w-16 h-20 object-cover rounded-xl shadow-md">
+                                    <div class="flex-grow">
+                                        <h4 class="font-black text-brand line-clamp-1">${b.title}</h4>
+                                        <p class="text-xs text-slate-400 font-bold">${b.author} • Rp${this.formatPrice(b.price)}</p>
+                                    </div>
+                                    <div class="flex gap-2">
+                                        <button data-action="edit-book" data-id="${b.id}" class="w-10 h-10 rounded-full bg-slate-50 text-blue-600 flex items-center justify-center hover:bg-blue-600 hover:text-white transition-all"><i class="ph ph-pencil-simple"></i></button>
+                                        <button data-action="delete-book" data-id="${b.id}" class="w-10 h-10 rounded-full bg-slate-50 text-red-600 flex items-center justify-center hover:bg-red-600 hover:text-white transition-all"><i class="ph ph-trash"></i></button>
+                                    </div>
+                                </div>
+                            `).reverse().join('')}
+                        </div>
+                    </div>
+                `;
+            },
+
+            renderAdminSettings() {
+                const s = this.state.settings;
+                return `
+                    <div class="animate-fade-in max-w-2xl">
+                        <h2 class="text-3xl font-black text-brand mb-10">Toko & Branding</h2>
+                        <div class="bg-white rounded-[2.5rem] shadow-xl p-8 md:p-12 border border-slate-100">
+                            <form id="settingsForm" class="space-y-6">
+                                <div>
+                                    <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">URL Logo Toko (Kosongkan untuk Ikon)</label>
+                                    <input type="url" id="sLogo" value="${s.logoUrl || ''}" placeholder="https://..." class="w-full px-5 py-3.5 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-brand">
+                                    ${s.logoUrl ? `<div class="mt-4 p-4 bg-slate-50 rounded-2xl flex justify-center"><img src="${s.logoUrl}" class="h-12 object-contain"></div>` : ''}
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Nama Toko</label>
+                                    <input type="text" id="sName" value="${s.name}" required class="w-full px-5 py-3.5 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-brand">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">WhatsApp (Format: 628...)</label>
+                                    <input type="number" id="sWa" value="${s.wa}" required class="w-full px-5 py-3.5 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-brand">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Email Toko</label>
+                                    <input type="email" id="sEmail" value="${s.email}" required class="w-full px-5 py-3.5 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-brand">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Link Shopee</label>
+                                    <input type="url" id="sShopee" value="${s.shopee || ''}" class="w-full px-5 py-3.5 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-brand">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2">Alamat Lengkap</label>
+                                    <textarea id="sAddr" rows="3" required class="w-full px-5 py-3.5 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-brand">${s.address}</textarea>
+                                </div>
+                                <button type="submit" class="w-full bg-brand text-white font-black py-4 rounded-2xl shadow-xl shadow-slate-200">Update Identitas Toko</button>
+                            </form>
+                        </div>
+                    </div>
+                `;
+            },
+
+            renderAdminCategories() {
+                return `
+                    <div class="animate-fade-in max-w-2xl">
+                        <h2 class="text-3xl font-black text-brand mb-10">Manajemen Kategori</h2>
+                        <div class="bg-white rounded-[2.5rem] shadow-xl p-8 border border-slate-100 mb-10">
+                            <form id="catForm" class="flex gap-4">
+                                <div class="flex-grow">
+                                    <input type="text" id="cName" placeholder="Nama Kategori Baru" required class="w-full px-5 py-3.5 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-brand">
+                                </div>
+                                <button type="submit" class="bg-brand text-white font-black px-8 rounded-2xl">Tambah</button>
+                            </form>
+                        </div>
+                        <div class="flex flex-wrap gap-4">
+                            ${this.state.categories.map(c => `
+                                <div class="bg-white px-6 py-4 rounded-[1.5rem] flex items-center gap-4 shadow-sm border border-slate-100 font-bold text-brand">
+                                    ${c.name}
+                                    ${c.id !== 'semua' ? `<button onclick="app.deleteCategory('${c.id}')" class="text-red-400 hover:text-red-600"><i class="ph-bold ph-trash"></i></button>` : ''}
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            },
+
+            // --- CRUD HELPERS ---
+            saveBook() {
+                const id = document.getElementById('bookId').value;
+                const book = {
+                    id: id ? parseInt(id) : Date.now(),
+                    title: document.getElementById('bTitle').value,
+                    author: document.getElementById('bAuthor').value,
+                    price: parseInt(document.getElementById('bPrice').value),
+                    category: document.getElementById('bCat').value,
+                    badge: document.getElementById('bBadge').value,
+                    cover: document.getElementById('bCover').value,
+                    desc: document.getElementById('bDesc').value
+                };
+                if (id) {
+                    const idx = this.state.books.findIndex(b => b.id == id);
+                    this.state.books[idx] = book;
+                } else this.state.books.push(book);
+                this.saveData(); this.render();
+            },
+
+            saveCategory() {
+                const name = document.getElementById('cName').value;
+                const id = name.toLowerCase().replace(/\s+/g, '-');
+                this.state.categories.push({ id, name });
+                this.saveData(); this.render();
+            },
+
+            deleteCategory(id) {
+                this.state.categories = this.state.categories.filter(c => c.id !== id);
+                this.saveData(); this.render();
+            },
+
+            saveSettings() {
+                this.state.settings = {
+                    name: document.getElementById('sName').value,
+                    logoUrl: document.getElementById('sLogo').value,
+                    wa: document.getElementById('sWa').value,
+                    email: document.getElementById('sEmail').value,
+                    address: document.getElementById('sAddr').value,
+                    shopee: document.getElementById('sShopee').value
+                };
+                this.saveData(); this.render();
+                alert('Toko Berhasil Diupdate!');
+            },
+
+            fillBookForm(id) {
+                const b = this.state.books.find(x => x.id == id);
+                document.getElementById('bookId').value = b.id;
+                document.getElementById('bTitle').value = b.title;
+                document.getElementById('bAuthor').value = b.author;
+                document.getElementById('bPrice').value = b.price;
+                document.getElementById('bCat').value = b.category;
+                document.getElementById('bBadge').value = b.badge || '';
+                document.getElementById('bCover').value = b.cover;
+                document.getElementById('bDesc').value = b.desc || '';
+            },
+
+            // --- ANTI INSPECT ---
+            applyAntiInspect() {
+                document.addEventListener('contextmenu', e => e.preventDefault());
+                document.addEventListener('keydown', e => {
+                    if (e.key === 'F12' || (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'i' || e.key === 'J' || e.key === 'j')) || (e.ctrlKey && e.key === 'u')) {
+                        e.preventDefault();
+                    }
+                });
+            }
+        };
+
+        app.init();
+    </script>
+</body>
+</html>
